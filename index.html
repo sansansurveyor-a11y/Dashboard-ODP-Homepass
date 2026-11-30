@@ -160,6 +160,9 @@ h1{font-size:clamp(26px,4vw,36px);font-weight:700;letter-spacing:-.02em;line-hei
 .d-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;color:var(--ink2);font-size:12.5px}
 .btn.sm{padding:6px 12px;font-size:13px}
 td.l,th.l{text-align:left}
+.sec-act{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.grp{display:flex;flex-direction:column;gap:20px;min-width:0}
+.grp.off,.sec-act.off .seg-ctl{display:none}
 
 /* chart grids */
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:14px}
@@ -269,11 +272,15 @@ td .sw{display:inline-block;vertical-align:-1px;margin-right:8px}
 
   <section class="sec-h" style="margin-bottom:-8px">
     <h2>Sebaran wilayah, stasiun, vendor</h2>
-    <div class="seg-ctl" role="group" aria-label="Ukuran yang ditampilkan">
-      <button type="button" id="m-hp" aria-pressed="true">Homepass</button>
-      <button type="button" id="m-odp" aria-pressed="false">ODP</button>
+    <div class="sec-act">
+      <div class="seg-ctl" id="seg-ctl" role="group" aria-label="Ukuran yang ditampilkan">
+        <button type="button" id="m-hp" aria-pressed="true">Homepass</button>
+        <button type="button" id="m-odp" aria-pressed="false">ODP</button>
+      </div>
+      <button type="button" class="btn sm" id="btn-dist" aria-expanded="true" aria-controls="dist">Sembunyikan</button>
     </div>
   </section>
+  <div id="dist" class="grp">
   <div class="legend" id="lg-seg" style="margin:0"></div>
 
   <section class="grid2">
@@ -281,6 +288,7 @@ td .sw{display:inline-block;vertical-align:-1px;margin-right:8px}
     <div class="card"><div class="card-h"><h2>10 stasiun teratas</h2><p id="t-sta"></p></div><div class="rows" id="c-sta"></div></div>
   </section>
   <section class="card"><div class="card-h"><h2>10 vendor teratas</h2><p id="t-ven"></p></div><div class="rows" id="c-ven"></div></section>
+  </div>
 
   <section class="card">
     <div class="card-h"><h2>Rincian segment × region</h2><p>Homepass di baris atas, jumlah ODP di bawahnya</p></div>
@@ -413,7 +421,7 @@ function renderSegCards(C){
     return '<article class="card seg'+(none?' none':'')+'"'+(none?'':' role="button" tabindex="0" data-seg="'+esc(s)+'" aria-pressed="'+(s===selSeg)+'"')+'>'+
       '<header><i class="sw" style="background:'+col(s)+'"></i><h3>'+esc(s)+'</h3></header>'+
       '<div class="hp"><span class="lab"><span>Homepass</span><span class="pct" title="Porsi dari total homepass">'+pct(share)+'</span></span><b>'+fmt(g.hp)+'</b></div>'+
-      '<div class="eq"><b>'+fmt(g.odp)+'</b> ODP × <b>'+fmtD(g.odp?g.hp/g.odp:0)+'</b> port</div>'+
+      '<div class="eq"><b>'+fmt(g.odp)+'</b> ODP</div>'+
       '<div class="share" title="Porsi dari total homepass"><i style="width:'+(share*100)+'%;background:'+col(s)+'"></i></div>'+
       (none?'<span class="more none">Belum ada data</span>':'<span class="more">'+(s===selSeg?'Sedang dilihat':'Lihat rincian')+' ›</span>')+
     '</article>';
@@ -733,6 +741,14 @@ $('#btn-dl').addEventListener('click',downloadExcel);
 $('#btn-sync').addEventListener('click',syncDrive);
 $('#f-q').addEventListener('input',e=>{F.q=e.target.value.trim().toLowerCase();if(F.vendor&&!vq(F.vendor))F.vendor='';render();});
 $('#btn-clear').addEventListener('click',()=>{F.region='';F.vendor='';F.q='';$('#f-q').value='';render();});
+const distKey = 'odp-dist-open';
+function setDist(open, save){
+  $('#dist').classList.toggle('off',!open); $('#btn-dist').closest('.sec-act').classList.toggle('off',!open);
+  const b = $('#btn-dist'); b.textContent = open ? 'Sembunyikan' : 'Tampilkan'; b.setAttribute('aria-expanded',String(open));
+  if(save){ try{ localStorage.setItem(distKey, open?'1':'0'); }catch(e){} }
+}
+$('#btn-dist').addEventListener('click',()=>setDist($('#dist').classList.contains('off'),true));
+try{ if(localStorage.getItem(distKey)==='0') setDist(false,false); }catch(e){}
 $('#m-hp').addEventListener('click',()=>{M='hp';render();});
 $('#m-odp').addEventListener('click',()=>{M='odp';render();});
 
