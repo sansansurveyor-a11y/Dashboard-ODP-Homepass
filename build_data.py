@@ -11,9 +11,14 @@ Kebutuhan: Python 3 dengan pandas dan openpyxl (pip install pandas openpyxl).
 Aturan hitung sama dengan dashboard: satu baris ODP = satu ODP, ODP ID kembar
 tetap dihitung (hanya dicatat jumlahnya), baris dengan port kosong atau nol
 dilewati, homepass = jumlah port.
+
+Selain "rows", file keluaran memuat "koord": jumlah ODP per region, vendor (mitra),
+port, dan status koordinat (1 = Latitude dan Longitude sama-sama terisi angka valid,
+0 = tidak), dipakai tabel "Kelengkapan koordinat per mitra".
 """
 import datetime
 import json
+import math
 import os
 import re
 import sys
@@ -37,6 +42,26 @@ def find_table(path):
                 df.columns = heads
                 return name, df
     sys.exit('Kolom "Segment" dan "port" tidak ditemukan di sheet mana pun.')
+
+
+COORD = re.compile(r"[+-]?\d+(?:\.\d+)?")
+
+
+def parse_coord(v):
+    """Angka koordinat, atau None bila kosong/tidak valid. Koma desimal diterima."""
+    if v is None:
+        return None
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v) if math.isfinite(v) else None
+    if pd.isna(v):
+        return None
+    t = str(v).strip().replace(",", ".")
+    return float(t) if COORD.fullmatch(t) else None
+
+
+def has_coord(lat, lon):
+    la, lo = parse_coord(lat), parse_coord(lon)
+    return la is not None and lo is not None and not (la == 0 and lo == 0)
 
 
 def text(series):
@@ -75,6 +100,17 @@ def main():
     df["vendor"] = text(df[vend]) if vend else UNK
     df["segment"] = text(df["segment"])
 
+    koord = None
+    lat_col = next((c for c in ("latitude", "lat") if c in df.columns), None)
+    lon_col = next((c for c in ("longitude", "long", "lng", "lon") if c in df.columns), None)
+    if lat_col and lon_col:
+        df["_ok"] = [1 if has_coord(a, b) else 0 for a, b in zip(df[lat_col], df[lon_col])]
+        kg = df.groupby(["region", "vendor", "port", "_ok"]).size().reset_index(name="n")
+        koord = []
+        for reg, ven, port, ok, n in kg.itertuples(index=False):
+            p = float(port)
+            koord.append([reg, ven, int(p) if p.is_integer() else p, int(ok), int(n)])
+
     g = df.groupby(["segment", "region", "stasiun", "vendor", "port"]).size().reset_index(name="n")
     rows = []
     for seg, reg, sta, ven, port, n in g.itertuples(index=False):
@@ -96,9 +132,12 @@ def main():
         "driveModified": modified_str,
     }
     with open(out, "w", encoding="utf-8") as f:
-        json.dump({"meta": meta, "rows": rows}, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump({"meta": meta, "rows": rows, "koord": koord}, f, ensure_ascii=False, separators=(",", ":"))
     hp = sum(r[4] * r[5] for r in rows)
     print(f"{out}: {meta['odpRows']:,} ODP, {hp:,.0f} homepass, {len(rows):,} baris agregat")
+    if koord is not None:
+        ada = sum(r[4] for r in koord if r[3])
+        print(f"koordinat: {ada:,} ODP ada, {meta['odpRows'] - ada:,} ODP tanpa koordinat")
 
 
 if __name__ == "__main__":
