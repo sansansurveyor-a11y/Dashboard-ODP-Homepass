@@ -170,6 +170,16 @@ td.c,th.c{text-align:center}
 .chip.mid{background:var(--accent-soft);color:var(--ink)}
 .chip.no{background:var(--bad-bg);color:var(--bad)}
 .kt .mini{margin-left:auto}
+.kst{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-bottom:14px}
+.ks{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:14px;cursor:pointer;font:inherit;color:inherit;transition:border-color .15s,box-shadow .15s}
+.ks:hover{border-color:var(--ink2)}
+.ks[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.ks-n{font-family:var(--font-display);font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.ks-n small{font-size:12.5px;font-weight:500;color:var(--ink2);letter-spacing:0;font-family:var(--font-body)}
+.ks-d{font-size:12px;color:var(--ink2)}
+.ks-r{font-size:12.5px;color:var(--ink2)}
+.ks-r b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.ks-note{margin:0 0 10px;color:var(--ink2);font-size:12.5px}
 .kt th{white-space:normal;line-height:1.25;vertical-align:bottom}
 .kt th,.kt td{padding:10px 10px}
 .kt table,table.kt{min-width:0}
@@ -309,7 +319,7 @@ td .sw{display:inline-block;vertical-align:-1px;margin-right:8px}
   </section>
 
   <section class="card" id="koord-card">
-    <div class="card-h"><h2>Kelengkapan koordinat per mitra</h2><p>Mitra adalah vendor. ODP dihitung punya koordinat bila Latitude dan Longitude sama-sama terisi angka yang valid. Homepass adalah jumlah port. Tabel mengikuti filter Region dan Vendor di atas, klik judul kolom untuk mengurutkan.</p></div>
+    <div class="card-h"><h2>Kelengkapan koordinat per mitra</h2><p>Mitra adalah vendor. ODP dihitung punya koordinat bila Latitude dan Longitude sama-sama terisi angka yang valid. Homepass adalah jumlah port. Ringkasan dan tabel mengikuti filter Region dan Vendor di atas. Klik judul kolom untuk mengurutkan.</p></div>
     <div id="koord"></div>
   </section>
 </div>
@@ -513,6 +523,7 @@ function renderMatrix(C){
 
 /* ---------- kelengkapan koordinat per mitra ---------- */
 const KS = {k:'h', d:-1};
+let KST = '';
 const KCOLS = [
   ['ven','Mitra','l'],['o','ODP','r'],['oy','ODP ada koordinat','r'],['on','ODP tanpa koordinat','r'],['p','% ada koordinat','r'],
   ['h','Homepass','r'],['hy','Homepass ada koordinat','r'],['hn','Homepass tanpa koordinat','r'],['p','Status','c']
@@ -533,30 +544,46 @@ function computeKoord(){
   const list = [...m.values()].map(e=>({...e,on:e.o-e.oy,hn:e.h-e.hy,p:e.o?e.oy/e.o:0}));
   return {list,T};
 }
-function koordStatus(p){ return p>=1 ? ['ok','Lengkap'] : p<=0 ? ['no','Belum ada'] : ['mid','Sebagian']; }
+function koordStatus(p){ return p>=1 ? ['ok','Lengkap'] : p<=0 ? ['no','Belum ada'] : ['mid','Kurang']; }
 function renderKoord(){
   const box = $('#koord'), K = computeKoord();
   if(!K){ box.innerHTML = '<div class="empty">Data koordinat belum ada di sumber data ini. Muat ulang data dari file Excel terbaru yang punya kolom Latitude dan Longitude.</div>'; return; }
   if(!K.list.length){ box.innerHTML = '<div class="empty">Tidak ada data untuk filter ini.</div>'; return; }
+  const G = {ok:{n:0,o:0,on:0,h:0,hn:0},mid:{n:0,o:0,on:0,h:0,hn:0},no:{n:0,o:0,on:0,h:0,hn:0}};
+  for(const e of K.list){ const g = G[koordStatus(e.p)[0]]; g.n++; g.o += e.o; g.on += e.on; g.h += e.h; g.hn += e.hn; }
+  const NM = K.list.length;
+  const cards = [['ok','Lengkap','Semua ODP milik mitra ini punya koordinat'],['mid','Kurang','Sebagian ODP punya koordinat, sebagian belum'],['no','Belum ada','Tidak ada ODP yang punya koordinat']].map(([s,lab,desc])=>{
+    const g = G[s], full = s==='ok';
+    return '<button type="button" class="ks" data-s="'+s+'" aria-pressed="'+(KST===s)+'"><span class="chip '+s+'">'+lab+'</span>'+
+      '<span class="ks-n">'+fmt(g.n)+' <small>mitra · '+pct(NM?g.n/NM:0)+'</small></span><span class="ks-d">'+desc+'</span>'+
+      '<span class="ks-r">ODP <b>'+fmt(g.o)+'</b>'+(full?'':' · tanpa koordinat <b>'+fmt(g.on)+'</b>')+'</span>'+
+      '<span class="ks-r">Homepass <b>'+fmt(g.h)+'</b>'+(full?'':' · tanpa koordinat <b>'+fmt(g.hn)+'</b>')+'</span></button>';
+  }).join('');
+  const shown = KST ? K.list.filter(e=>koordStatus(e.p)[0]===KST) : K.list;
+  const T = {o:0,oy:0,h:0,hy:0};
+  for(const e of shown){ T.o += e.o; T.oy += e.oy; T.h += e.h; T.hy += e.hy; }
+  const note = KST ? '<p class="ks-note">Menampilkan '+fmt(shown.length)+' mitra berstatus <b>'+koordStatus(KST==='ok'?1:KST==='no'?0:0.5)[1]+'</b>. Klik kartu yang sama lagi untuk menampilkan semua mitra.</p>' : '<p class="ks-note">Klik salah satu kartu untuk melihat daftar mitra dengan status itu.</p>';
   const {k,d} = KS;
-  K.list.sort((a,b)=> k==='ven' ? d*a.ven.localeCompare(b.ven) : (d*(a[k]-b[k]) || a.ven.localeCompare(b.ven)));
-  const T = K.T, tp = T.o ? T.oy/T.o : 0;
+  shown.sort((a,b)=> k==='ven' ? d*a.ven.localeCompare(b.ven) : (d*(a[k]-b[k]) || a.ven.localeCompare(b.ven)));
+  const tp = T.o ? T.oy/T.o : 0;
   const th = KCOLS.map(([key,lab,al],i)=>{
     const on = KCOLS.findIndex(c=>c[0]===k)===i;
     return '<th class="srt '+al+'" data-k="'+key+'" tabindex="0" role="columnheader" aria-sort="'+(on?(d>0?'ascending':'descending'):'none')+'">'+esc(lab)+(on?(d>0?' ▲':' ▼'):'')+'</th>';
   }).join('');
-  const body = K.list.map(e=>{
+  const body = shown.map(e=>{
     const [cls,lab] = koordStatus(e.p);
     return '<tr><td>'+esc(e.ven)+'</td><td>'+fmt(e.o)+'</td><td>'+fmt(e.oy)+'</td><td>'+fmt(e.on)+'</td>'+
       '<td>'+pct(e.p)+'<span class="mini" aria-hidden="true" style="--segc:var(--accent)"><i style="width:'+(e.p*100)+'%"></i></span></td>'+
       '<td>'+fmt(e.h)+'</td><td>'+fmt(e.hy)+'</td><td>'+fmt(e.hn)+'</td><td class="c"><span class="chip '+cls+'">'+lab+'</span></td></tr>';
   }).join('');
   const [tcls,tlab] = koordStatus(tp);
-  const foot = '<tr><td>Total ('+fmt(K.list.length)+' mitra)</td><td>'+fmt(T.o)+'</td><td>'+fmt(T.oy)+'</td><td>'+fmt(T.o-T.oy)+'</td><td>'+pct(tp)+'</td>'+
+  const foot = '<tr><td>Total ('+fmt(shown.length)+' mitra)</td><td>'+fmt(T.o)+'</td><td>'+fmt(T.oy)+'</td><td>'+fmt(T.o-T.oy)+'</td><td>'+pct(tp)+'</td>'+
     '<td>'+fmt(T.h)+'</td><td>'+fmt(T.hy)+'</td><td>'+fmt(T.h-T.hy)+'</td><td class="c"><span class="chip '+tcls+'">'+tlab+'</span></td></tr>';
-  box.innerHTML = '<div class="tbl scroll"><table class="kt"><thead><tr>'+th+'</tr></thead><tbody>'+body+'</tbody><tfoot>'+foot+'</tfoot></table></div>';
+  box.innerHTML = '<div class="kst">'+cards+'</div>'+note+(shown.length ? '<div class="tbl scroll"><table class="kt"><thead><tr>'+th+'</tr></thead><tbody>'+body+'</tbody><tfoot>'+foot+'</tfoot></table></div>' : '<div class="empty">Tidak ada mitra dengan status ini untuk filter yang aktif.</div>');
 }
 $('#koord').addEventListener('click',e=>{
+  const sc = e.target.closest('button[data-s]');
+  if(sc){ KST = KST===sc.dataset.s ? '' : sc.dataset.s; renderKoord(); return; }
   const h = e.target.closest('th[data-k]'); if(!h) return;
   const key = h.dataset.k;
   if(KS.k===key) KS.d = -KS.d; else { KS.k = key; KS.d = key==='ven' ? 1 : -1; }
