@@ -12,7 +12,7 @@ Aturan hitung sama dengan dashboard: satu baris ODP = satu ODP, ODP ID kembar
 tetap dihitung (hanya dicatat jumlahnya), baris dengan port kosong atau nol
 dilewati, homepass = jumlah port.
 
-Selain "rows", file keluaran memuat "koord": jumlah ODP per region, vendor (mitra),
+Selain "rows", file keluaran memuat "koord": jumlah ODP per region, stasiun, vendor (mitra),
 port, dan status koordinat (1 = Latitude dan Longitude sama-sama terisi angka valid,
 0 = tidak), dipakai tabel "Kelengkapan koordinat per mitra".
 """
@@ -105,11 +105,11 @@ def main():
     lon_col = next((c for c in ("longitude", "long", "lng", "lon") if c in df.columns), None)
     if lat_col and lon_col:
         df["_ok"] = [1 if has_coord(a, b) else 0 for a, b in zip(df[lat_col], df[lon_col])]
-        kg = df.groupby(["region", "vendor", "port", "_ok"]).size().reset_index(name="n")
+        kg = df.groupby(["region", "stasiun", "vendor", "port", "_ok"]).size().reset_index(name="n")
         koord = []
-        for reg, ven, port, ok, n in kg.itertuples(index=False):
+        for reg, sta, ven, port, ok, n in kg.itertuples(index=False):
             p = float(port)
-            koord.append([reg, ven, int(p) if p.is_integer() else p, int(ok), int(n)])
+            koord.append([reg, sta, ven, int(p) if p.is_integer() else p, int(ok), int(n)])
 
     g = df.groupby(["segment", "region", "stasiun", "vendor", "port"]).size().reset_index(name="n")
     rows = []
@@ -136,7 +136,7 @@ def main():
     hp = sum(r[4] * r[5] for r in rows)
     print(f"{out}: {meta['odpRows']:,} ODP, {hp:,.0f} homepass, {len(rows):,} baris agregat")
     if koord is not None:
-        ada = sum(r[4] for r in koord if r[3])
+        ada = sum(r[5] for r in koord if r[4])
         print(f"koordinat: {ada:,} ODP ada, {meta['odpRows'] - ada:,} ODP tanpa koordinat")
 
 

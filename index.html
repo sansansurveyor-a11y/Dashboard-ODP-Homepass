@@ -170,6 +170,32 @@ td.c,th.c{text-align:center}
 .chip.mid{background:var(--accent-soft);color:var(--ink)}
 .chip.no{background:var(--bad-bg);color:var(--bad)}
 .kt .mini{margin-left:auto}
+.kt tbody tr[data-v]{cursor:pointer}
+.kt tbody tr[data-v]:hover td{background:var(--surface2)}
+.kt tbody tr[data-v][aria-selected="true"] td{background:var(--accent-soft)}
+.kt tbody tr[data-v]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.kt td:first-child .go{display:inline-block;margin-left:6px;color:var(--ink2);font-size:11.5px;font-weight:500;white-space:nowrap}
+.kd{margin-top:18px;border:1px solid var(--accent);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:16px;scroll-margin-top:12px;min-width:0}
+.kd-h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.kd-h h3{font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.kd-h p{margin:2px 0 0;color:var(--ink2);font-size:12.5px}
+.kd-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.kd-b{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.kd-b span{font-size:12px;color:var(--ink2)}
+.kd-b b{font-family:var(--font-display);font-size:22px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15}
+.kd-b small{font-size:12px;color:var(--ink2)}
+.kd-b.no b{color:var(--bad)}.kd-b.ok b{color:var(--good)}
+.kd-tg{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.kd-tg .btn.sm[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.kd-sec h4{font-size:14px;font-weight:600;margin-bottom:2px}
+.kd-sec .d-sub{margin:0 0 8px;color:var(--ink2);font-size:12.5px}
+.kd-g{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
+@media(max-width:820px){.kd-g{grid-template-columns:minmax(0,1fr)}}
+.kd-t th,.kd-t td{padding:8px 10px}
+.kd-t th{white-space:normal;line-height:1.25;vertical-align:bottom}
+.kd-t table,table.kd-t{min-width:0}
+.kd-t td.l,.kd-t th.l{text-align:left}
+.kd-t tfoot td:first-child{text-align:left}
 .kst{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-bottom:14px}
 .ks{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:14px;cursor:pointer;font:inherit;color:inherit;transition:border-color .15s,box-shadow .15s}
 .ks:hover{border-color:var(--ink2)}
@@ -523,7 +549,8 @@ function renderMatrix(C){
 
 /* ---------- kelengkapan koordinat per mitra ---------- */
 const KS = {k:'h', d:-1};
-let KST = '';
+let KST = '', KSEL = null, KVIEW = 'no';
+const kr = r => r.length>=6 ? r : [r[0],'',r[1],r[2],r[3],r[4]]; /* [region,stasiun,mitra,port,ada(0/1),jumlah]; data lama tanpa stasiun tetap terbaca */
 const KCOLS = [
   ['ven','Mitra','l'],['o','ODP','r'],['oy','ODP ada koordinat','r'],['on','ODP tanpa koordinat','r'],['p','% ada koordinat','r'],
   ['h','Homepass','r'],['hy','Homepass ada koordinat','r'],['hn','Homepass tanpa koordinat','r'],['p','Status','c']
@@ -532,17 +559,67 @@ function computeKoord(){
   const k = data && data.koord;
   if(!Array.isArray(k)) return null;
   const m = new Map(), T = {o:0,oy:0,h:0,hy:0};
-  for(const r of k){
+  for(const r0 of k){
+    const r = kr(r0);
     if(F.region && r[0]!==F.region) continue;
-    if(F.vendor && r[1]!==F.vendor) continue;
-    if(!vq(r[1])) continue;
-    let e = m.get(r[1]); if(!e){ e = {ven:r[1],o:0,oy:0,h:0,hy:0}; m.set(r[1],e); }
-    const n = r[4], h = r[2]*n;
+    if(F.vendor && r[2]!==F.vendor) continue;
+    if(!vq(r[2])) continue;
+    let e = m.get(r[2]); if(!e){ e = {ven:r[2],o:0,oy:0,h:0,hy:0}; m.set(r[2],e); }
+    const n = r[5], h = r[3]*n;
     e.o += n; e.h += h; T.o += n; T.h += h;
-    if(r[3]){ e.oy += n; e.hy += h; T.oy += n; T.hy += h; }
+    if(r[4]){ e.oy += n; e.hy += h; T.oy += n; T.hy += h; }
   }
   const list = [...m.values()].map(e=>({...e,on:e.o-e.oy,hn:e.h-e.hy,p:e.o?e.oy/e.o:0}));
   return {list,T};
+}
+/* rincian satu mitra: sebaran per region/stasiun dan per port */
+function koordDetail(ven){
+  const st = new Map(), pt = new Map(), T = {o:0,oy:0,h:0,hy:0};
+  for(const r0 of data.koord){
+    const r = kr(r0);
+    if(r[2]!==ven) continue;
+    if(F.region && r[0]!==F.region) continue;
+    const n = r[5], h = r[3]*n, ok = !!r[4];
+    const key = r[0]+'\u0001'+r[1];
+    let e = st.get(key); if(!e){ e = {reg:r[0],sta:r[1],o:0,oy:0,h:0,hy:0}; st.set(key,e); }
+    let q = pt.get(r[3]); if(!q){ q = {port:r[3],o:0,oy:0}; pt.set(r[3],q); }
+    e.o += n; e.h += h; q.o += n; T.o += n; T.h += h;
+    if(ok){ e.oy += n; e.hy += h; q.oy += n; T.oy += n; T.hy += h; }
+  }
+  return {st:[...st.values()],pt:[...pt.values()].sort((a,b)=>a.port-b.port),T};
+}
+function renderKoordDetail(ven){
+  const D = koordDetail(ven), T = D.T;
+  if(!T.o) return '';
+  const p = T.oy/T.o, [cls,lab] = koordStatus(p);
+  const on = T.o-T.oy, hn = T.h-T.hy;
+  const noSta = D.st.every(e=>!e.sta);
+  const view = KVIEW;
+  let rows = D.st.filter(e => view==='no' ? e.o>e.oy : view==='ok' ? e.oy>0 : true);
+  rows.sort((a,b)=>{
+    const x = view==='ok' ? b.oy-a.oy : view==='all' ? b.o-a.o : (b.o-b.oy)-(a.o-a.oy);
+    return x || a.reg.localeCompare(b.reg) || a.sta.localeCompare(b.sta);
+  });
+  const lbl = {no:'ODP tanpa koordinat',ok:'ODP ada koordinat',all:'semua ODP'}[view];
+  const tg = [['no','Tanpa koordinat'],['ok','Ada koordinat'],['all','Semua']].map(([v,l])=>'<button type="button" class="btn sm" data-view="'+v+'" aria-pressed="'+(view===v)+'">'+l+'</button>').join('');
+  const trs = rows.map(e=>'<tr><td class="l">'+esc(e.reg)+'</td><td class="l">'+(e.sta?esc(e.sta):'<span class="muted">tidak tersedia</span>')+'</td><td>'+fmt(e.o)+'</td><td>'+fmt(e.oy)+'</td><td>'+fmt(e.o-e.oy)+'</td><td>'+fmt(e.h-e.hy)+'</td></tr>').join('');
+  const sumO = rows.reduce((a,e)=>[a[0]+e.o,a[1]+e.oy,a[2]+e.hy,a[3]+(e.h-e.hy)],[0,0,0,0]);
+  const foot = '<tr><td colspan="2">Total ('+fmt(rows.length)+' lokasi)</td><td>'+fmt(sumO[0])+'</td><td>'+fmt(sumO[1])+'</td><td>'+fmt(sumO[0]-sumO[1])+'</td><td>'+fmt(sumO[3])+'</td></tr>';
+  const regs = new Set(rows.map(e=>e.reg)).size;
+  const ptr = D.pt.map(q=>'<tr><td class="l">'+fmt(q.port)+'</td><td>'+fmt(q.o)+'</td><td>'+fmt(q.oy)+'</td><td>'+fmt(q.o-q.oy)+'</td></tr>').join('');
+  return '<div class="kd" id="kd" role="region" aria-label="Rincian koordinat '+esc(ven)+'">'+
+    '<div class="kd-h"><div><h3>'+esc(ven)+' <span class="chip '+cls+'">'+lab+'</span></h3><p>Letak ODP menurut region dan stasiun'+(F.region?' (region '+esc(F.region)+')':'')+'. Sumber: kolom Region, Stasiun, Latitude dan Longitude.</p></div>'+
+    '<button type="button" class="btn sm" data-close="1">Tutup rincian</button></div>'+
+    '<div class="kd-sum">'+
+      '<div class="kd-b ok"><span>ODP ada koordinat</span><b>'+fmt(T.oy)+'</b><small>'+pct(p)+' dari '+fmt(T.o)+' ODP · homepass '+fmt(T.hy)+'</small></div>'+
+      '<div class="kd-b no"><span>ODP tanpa koordinat</span><b>'+fmt(on)+'</b><small>'+pct(1-p)+' dari '+fmt(T.o)+' ODP · homepass '+fmt(hn)+'</small></div>'+
+      '<div class="kd-b"><span>Total ODP / homepass</span><b>'+fmt(T.o)+'</b><small>homepass '+fmt(T.h)+'</small></div></div>'+
+    '<div class="kd-g"><div class="kd-sec"><h4>Letak ODP per region dan stasiun</h4>'+
+      '<p class="d-sub">Menampilkan '+lbl+': '+fmt(rows.length)+' lokasi di '+fmt(regs)+' region.'+(noSta?' Data ini belum memuat kolom stasiun; muat ulang data terbaru untuk melihat stasiun.':'')+'</p>'+
+      '<div class="kd-tg" role="group" aria-label="Tampilkan">'+tg+'</div><div style="height:8px"></div>'+
+      (rows.length ? '<div class="tbl scroll"><table class="kd-t"><thead><tr><th class="l">Region</th><th class="l">Stasiun</th><th class="r">ODP</th><th class="r">ODP ada koordinat</th><th class="r">ODP tanpa koordinat</th><th class="r">Homepass tanpa koordinat</th></tr></thead><tbody>'+trs+'</tbody><tfoot>'+foot+'</tfoot></table></div>' : '<div class="empty">Tidak ada lokasi untuk pilihan ini.</div>')+
+    '</div><div class="kd-sec"><h4>Per jumlah port</h4><p class="d-sub">Berapa ODP berkoordinat dan tidak pada tiap ukuran port.</p>'+
+      '<div class="tbl"><table class="kd-t"><thead><tr><th class="l">Port</th><th class="r">ODP</th><th class="r">Ada koordinat</th><th class="r">Tanpa koordinat</th></tr></thead><tbody>'+ptr+'</tbody></table></div></div></div></div>';
 }
 function koordStatus(p){ return p>=1 ? ['ok','Lengkap'] : p<=0 ? ['no','Belum ada'] : ['mid','Kurang']; }
 function renderKoord(){
@@ -562,7 +639,8 @@ function renderKoord(){
   const shown = KST ? K.list.filter(e=>koordStatus(e.p)[0]===KST) : K.list;
   const T = {o:0,oy:0,h:0,hy:0};
   for(const e of shown){ T.o += e.o; T.oy += e.oy; T.h += e.h; T.hy += e.hy; }
-  const note = KST ? '<p class="ks-note">Menampilkan '+fmt(shown.length)+' mitra berstatus <b>'+koordStatus(KST==='ok'?1:KST==='no'?0:0.5)[1]+'</b>. Klik kartu yang sama lagi untuk menampilkan semua mitra.</p>' : '<p class="ks-note">Klik salah satu kartu untuk melihat daftar mitra dengan status itu.</p>';
+  const note0 = ' Klik nama mitra pada tabel untuk melihat letak ODP yang tanpa maupun yang ada koordinat.';
+  const note = KST ? '<p class="ks-note">Menampilkan '+fmt(shown.length)+' mitra berstatus <b>'+koordStatus(KST==='ok'?1:KST==='no'?0:0.5)[1]+'</b>. Klik kartu yang sama lagi untuk menampilkan semua mitra.'+note0+'</p>' : '<p class="ks-note">Klik salah satu kartu untuk melihat daftar mitra dengan status itu.'+note0+'</p>';
   const {k,d} = KS;
   shown.sort((a,b)=> k==='ven' ? d*a.ven.localeCompare(b.ven) : (d*(a[k]-b[k]) || a.ven.localeCompare(b.ven)));
   const tp = T.o ? T.oy/T.o : 0;
@@ -572,16 +650,28 @@ function renderKoord(){
   }).join('');
   const body = shown.map(e=>{
     const [cls,lab] = koordStatus(e.p);
-    return '<tr><td>'+esc(e.ven)+'</td><td>'+fmt(e.o)+'</td><td>'+fmt(e.oy)+'</td><td>'+fmt(e.on)+'</td>'+
+    const sel = KSEL===e.ven;
+    return '<tr data-v="'+esc(e.ven)+'" tabindex="0" aria-selected="'+sel+'" title="Klik untuk melihat letak ODP"><td>'+esc(e.ven)+'<span class="go">'+(sel?'● dipilih':'lihat letak ›')+'</span></td><td>'+fmt(e.o)+'</td><td>'+fmt(e.oy)+'</td><td>'+fmt(e.on)+'</td>'+
       '<td>'+pct(e.p)+'<span class="mini" aria-hidden="true" style="--segc:var(--accent)"><i style="width:'+(e.p*100)+'%"></i></span></td>'+
       '<td>'+fmt(e.h)+'</td><td>'+fmt(e.hy)+'</td><td>'+fmt(e.hn)+'</td><td class="c"><span class="chip '+cls+'">'+lab+'</span></td></tr>';
   }).join('');
   const [tcls,tlab] = koordStatus(tp);
   const foot = '<tr><td>Total ('+fmt(shown.length)+' mitra)</td><td>'+fmt(T.o)+'</td><td>'+fmt(T.oy)+'</td><td>'+fmt(T.o-T.oy)+'</td><td>'+pct(tp)+'</td>'+
     '<td>'+fmt(T.h)+'</td><td>'+fmt(T.hy)+'</td><td>'+fmt(T.h-T.hy)+'</td><td class="c"><span class="chip '+tcls+'">'+tlab+'</span></td></tr>';
-  box.innerHTML = '<div class="kst">'+cards+'</div>'+note+(shown.length ? '<div class="tbl scroll"><table class="kt"><thead><tr>'+th+'</tr></thead><tbody>'+body+'</tbody><tfoot>'+foot+'</tfoot></table></div>' : '<div class="empty">Tidak ada mitra dengan status ini untuk filter yang aktif.</div>');
+  box.innerHTML = '<div class="kst">'+cards+'</div>'+note+(shown.length ? '<div class="tbl scroll"><table class="kt"><thead><tr>'+th+'</tr></thead><tbody>'+body+'</tbody><tfoot>'+foot+'</tfoot></table></div>' : '<div class="empty">Tidak ada mitra dengan status ini untuk filter yang aktif.</div>')+(KSEL && shown.some(e=>e.ven===KSEL) ? renderKoordDetail(KSEL) : '');
+}
+function pickMitra(v, scroll){
+  KSEL = KSEL===v ? null : v; if(KSEL) KVIEW = 'no';
+  renderKoord();
+  if(KSEL && scroll){ const d = $('#kd'); if(d) d.scrollIntoView({behavior:'smooth',block:'nearest'}); }
 }
 $('#koord').addEventListener('click',e=>{
+  const cl = e.target.closest('button[data-close]');
+  if(cl){ const v = KSEL; KSEL = null; renderKoord(); const tr = [...document.querySelectorAll('#koord tr[data-v]')].find(t=>t.dataset.v===v); if(tr) tr.focus({preventScroll:false}); return; }
+  const vw = e.target.closest('button[data-view]');
+  if(vw){ KVIEW = vw.dataset.view; renderKoord(); const b = document.querySelector('#koord button[data-view="'+KVIEW+'"]'); if(b) b.focus({preventScroll:true}); return; }
+  const tr = e.target.closest('tr[data-v]');
+  if(tr){ pickMitra(tr.dataset.v, true); return; }
   const sc = e.target.closest('button[data-s]');
   if(sc){ KST = KST===sc.dataset.s ? '' : sc.dataset.s; renderKoord(); return; }
   const h = e.target.closest('th[data-k]'); if(!h) return;
@@ -589,7 +679,7 @@ $('#koord').addEventListener('click',e=>{
   if(KS.k===key) KS.d = -KS.d; else { KS.k = key; KS.d = key==='ven' ? 1 : -1; }
   renderKoord();
 });
-$('#koord').addEventListener('keydown',e=>{ if((e.key==='Enter'||e.key===' ') && e.target.matches('th[data-k]')){ e.preventDefault(); e.target.click(); } });
+$('#koord').addEventListener('keydown',e=>{ if((e.key==='Enter'||e.key===' ') && e.target.matches('th[data-k], tr[data-v]')){ e.preventDefault(); e.target.click(); } });
 
 function render(){
   const C = compute();
@@ -611,7 +701,7 @@ function loadStored(){
   try{
     const s = localStorage.getItem(LS_KEY); if(!s) return null;
     const o = JSON.parse(s);
-    if(o && o.meta && Array.isArray(o.rows) && o.rows.length && o.rows[0].length===6 && Array.isArray(o.koord)) return o;
+    if(o && o.meta && Array.isArray(o.rows) && o.rows.length && o.rows[0].length===6 && Array.isArray(o.koord) && (!o.koord.length || o.koord[0].length===6)) return o;
   }catch(e){}
   return null;
 }
@@ -649,11 +739,11 @@ function parseWorkbook(wb){
       }
       const seg=txt(r,ix.seg), key=[seg,txt(r,ix.reg),txt(r,ix.sta),txt(r,ix.ven),p].join('\u0001');
       agg.set(key,(agg.get(key)||0)+1); used++;
-      if(withK){ const kk=[txt(r,ix.reg),txt(r,ix.ven),p,hasCoord(r[ix.lat],r[ix.lon])?1:0].join('\u0001'); kagg.set(kk,(kagg.get(kk)||0)+1); }
+      if(withK){ const kk=[txt(r,ix.reg),txt(r,ix.sta),txt(r,ix.ven),p,hasCoord(r[ix.lat],r[ix.lon])?1:0].join('\u0001'); kagg.set(kk,(kagg.get(kk)||0)+1); }
     }
     if(!used) throw new Error('Sheet "'+name+'" tidak berisi baris ODP yang valid.');
     const rows = [...agg].map(([k,n])=>{const a=k.split('\u0001'); return [a[0],a[1],a[2],a[3],Number(a[4]),n];});
-    const koord = withK ? [...kagg].map(([k,n])=>{const a=k.split('\u0001'); return [a[0],a[1],Number(a[2]),Number(a[3]),n];}) : null;
+    const koord = withK ? [...kagg].map(([k,n])=>{const a=k.split('\u0001'); return [a[0],a[1],a[2],Number(a[3]),Number(a[4]),n];}) : null;
     return {sheet:name,rows,koord,odpRows:used,dup,invalid};
   }
   throw new Error('Kolom "Segment" dan "port" tidak ditemukan di sheet mana pun. Pastikan baris judul memuat kedua nama kolom itu.');
